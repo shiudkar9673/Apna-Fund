@@ -84,4 +84,4 @@ spring:
               uri: ${FINANCIAL_URL:https://localhost:8083}
               predicates:
                 - Method=POST
-                - Path=/api/v1/funds/{fundId}/payments,/api/v1/funds/{fundId}/payments/{paymentId}/confirm,/api/v1/funds/{fundId}/payments/{paymentId}/dispute,/api/v1/funds/{fundId}/charges/{chargeId}/waive,/api/v1/funds/{fundId}/rules
+                - Path=/api/v1/funds/{fundId}/payments,/api/v1/funds/{fundId}/payments/{paymentId}/confirm,/api/v1/funds/{fundId}/payments/{paymentId}/dispute,/api/v1/funds/{fundId}/ledger/{entryId}/reverse,/api/v1/funds/{fundId}/ledger/{entryId}/reverse/confirm,/api/v1/funds/{fundId}/charges/{chargeId}/waive,/api/v1/funds/{fundId}/rules

@@ -17,7 +17,14 @@ export type Payment = {
   id: string; amountPaise: string; upiRef?: string; paidOn?: string; payerName?: string;
   status: "SUBMITTED" | "CONFIRMED" | "REJECTED" | "DISPUTED" | "REVERSED";
 };
-export type Entry = { id: string; entryType: string; amountPaise: string };
+export type Entry = {
+  id: string; entryType: string; amountPaise: string; effectiveDate?: string;
+  reversesId?: string; reversalStatus?: "PENDING"; reason?: string;
+  paymentId?: string; paymentAmountPaise?: string;
+};
+export type Reversal = {
+  id: string; paymentId: string; amountPaise: string; status: "PENDING" | "POSTED"; effectiveOn: string | null;
+};
 
 type Transport = (path: string, options: RequestInit) => Promise<unknown>;
 export type FundClient = Omit<ReturnType<typeof createFundClient>, "close">;
@@ -48,6 +55,15 @@ export function createFundClient(fundId: string, send: Transport) {
     dashboard: () => call<Dashboard>("/dashboard"),
     payments: () => call<{ items: Payment[] }>("/payments"),
     ledger: () => call<{ items: Entry[] }>("/ledger"),
+    reverse: (id: string, reason: string, key: string) =>
+      call<Reversal>("/ledger/" + encodeURIComponent(id) + "/reverse", {
+        method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": key },
+        body: JSON.stringify({ reason }),
+      }),
+    confirmReversal: (id: string, key: string) =>
+      call<Reversal>("/ledger/" + encodeURIComponent(id) + "/reverse/confirm", {
+        method: "POST", headers: { "Idempotency-Key": key },
+      }),
     charges: (month: string) => call<{ items: Charge[] }>("/charges?month=" + encodeURIComponent(month)),
     waive: (id: string, body: WaiverRequest, key: string) =>
       call<WaiverReceipt>("/charges/" + encodeURIComponent(id) + "/waive", {

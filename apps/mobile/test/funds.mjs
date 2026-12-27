@@ -81,3 +81,20 @@ test("P04 charge reads and waiver retry stay in the selected fund", async () => 
   client.close();
   await assert.rejects(client.waive("charge", body, "key"), /inactive/);
 });
+
+test("P06 reversal retries preserve reason, confirmation is bodyless and scoped", async () => {
+  const requests = [];
+  const client = createFundClient("circle", async (path, options) => requests.push([path, options]));
+  await client.reverse("a/b", "Duplicate", "request");
+  await client.reverse("a/b", "Duplicate", "request");
+  await client.confirmReversal("a/b", "decision");
+  assert.deepEqual(requests[0], requests[1]);
+  assert.equal(requests[0][0], "/funds/circle/ledger/a%2Fb/reverse");
+  assert.equal(requests[0][1].method, "POST");
+  assert.deepEqual(JSON.parse(requests[0][1].body), { reason: "Duplicate" });
+  assert.equal(requests[2][0], requests[0][0] + "/confirm");
+  assert.equal(requests[2][1].headers["Idempotency-Key"], "decision");
+  assert.equal(requests[2][1].body, undefined);
+  client.close();
+  await assert.rejects(client.reverse("a", "Duplicate", "request"), /inactive/);
+});

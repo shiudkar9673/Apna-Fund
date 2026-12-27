@@ -1083,3 +1083,18 @@ On base 456c4ba, the default and packaged-Fund suites each passed 52 of
 52 tests on PostgreSQL 17. Contract validation passed four OpenAPI
 documents, 28 bootstrap fixture cases, 24 jobs and catch-up fixture cases
 and 28 Bruno requests.
+
+## B2-M5: Review and reverse whole payments from the ledger
+
+P06 Reverse entry (frame 48, 7:141) and Reversed (frame 77, 7:766). Open Ledger > Payment corrections. Admins review the public reason and whole-payment warning. Admin payments require a separate Vice Admin decision. Members see pending reasons and posted links. Uncertain requests retain the same key across modal navigation for this fund session.
+
+Gateway forwards POST /api/v1/funds/{fundId}/ledger/{entryId}/reverse and /reverse/confirm to B2-O7. Financial owns role checks, accounting, posting date and replay. No Financial code or schema changes.
+
+T12, T19, T20 and T23 evidence
+- Isolated PostgreSQL 17 and four real local services with synthetic identities. Reversing a 75000-paise receipt posted linked 70000 and 5000 corrections. A 12000-paise Admin payment remained pending until independent approval. Checked denials, missing entry, invalid input, changed payload, sibling duplicate and replay after confirmation.
+- Six final rows, three linked corrections verified with Bruno, cash and total zero, contribution due 70000. Separate read-only default demo check preserved one 70000-paise contribution.
+- Root Maven verify, Financial packaging, TypeScript and 15 Node tests passed. See contracts/B2-M5.md for the isolated run.
+
+The current Financial ledger only exposes allocation amounts before submission. The review warns that the whole payment can be higher. Verify the original payment separately. Omkar was asked to supply paymentId and paymentAmountPaise. The app reads those optional fields when available. Until then only the selected original has a pending marker.
+
+Android export passed. All 45 enabled Jest tests passed on a complete rerun after an invitation test timed out. Two opt-in demo suites, physical-device sessions and the standalone Financial test suite were not run. Concurrent Fund role-change permits remain a separate dependency.
