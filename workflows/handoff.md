@@ -1098,3 +1098,17 @@ T12, T19, T20 and T23 evidence
 The current Financial ledger only exposes allocation amounts before submission. The review warns that the whole payment can be higher. Verify the original payment separately. Omkar was asked to supply paymentId and paymentAmountPaise. The app reads those optional fields when available. Until then only the selected original has a pending marker.
 
 Android export passed. All 45 enabled Jest tests passed on a complete rerun after an invitation test timed out. Two opt-in demo suites, physical-device sessions and the standalone Financial test suite were not run. Concurrent Fund role-change permits remain a separate dependency.
+
+## B2-M6: Schedule missed financial days with dated Fund rosters
+
+P04 Home and Balances (frames 1 and 6), P14 effective rules, T22. Integrates the B2-O2 daily jobs API and B2-O8 handoff. Fund provides an authenticated internal daily-roster read and an opt-in IST scheduler. Neither route is published through the gateway. Financial retains all accounting decisions. No mobile changes.
+
+New activation persists the later of the Live date and the day after the verified opening cutoff. The calendar sends up to 31 days per fund per tick. Persist the dispatch version before calling Financial without a database lock. Advance only on a matching receipt and refresh stale uncommitted fingerprints separately from unknown outcomes.
+
+Verification
+- Root Maven verify, Financial packaging, fresh PostgreSQL 17 Liquibase migration and SQL upgrade from the prior Fund schema passed.
+- Live local services with synthetic data and Bruno. Verified no-store service access, pre-start and future rejection, Setup exclusion, pending, offline and ended membership boundaries.
+- Ten consecutive dates through December 10. Simulated a lost checkpoint and verified identical run IDs, two 70000-paise contributions, zero cash and no duplicate charges. An independent stale request resumed December 10 at version 2 without changing the first fund.
+- Synthetic rules supplied only in the isolated test database. Production scheduling is off by default. Older undated Live funds need verified dates before scheduling. See contracts/B2-M6.md for credentials, limits and reproduction.
+
+Standalone Financial tests, physical Android sessions and concurrent roster changes were not exercised. Fund operation permits remain separate work.

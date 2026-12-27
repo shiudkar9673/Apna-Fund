@@ -180,6 +180,28 @@ class FundController {
                 .body(new ErrorBody("OPENING_UNAVAILABLE", "Check opening progress.", UUID.randomUUID()));
     }
 
+    record DailyRoster(String fundStatus, LocalDate firstFinancialDate, LocalDate on,
+                       long rosterVersion, List<UUID> effectiveRoster) {}
+
+    @GetMapping("/internal/v1/funds/{fundId}/daily-roster")
+    org.springframework.http.ResponseEntity<DailyRoster> dailyRoster(@PathVariable UUID fundId,
+            @RequestParam LocalDate on, @RequestHeader(value = "Authorization", defaultValue = "") String auth) {
+        if (!MessageDigest.isEqual(serviceBearer, auth.getBytes(StandardCharsets.UTF_8))) throw new Denied();
+        if (on.isAfter(LocalDate.now(clock))) throw new Missing();
+        var snapshot = db.sql("""
+                SELECT first_financial_date, roster_version, ARRAY(
+                    SELECT m.id FROM memberships m WHERE m.fund_id = f.id AND m.status = 'ACTIVE'
+                    AND m.active_from <= :day AND (m.ended_on IS NULL OR m.ended_on > :day) ORDER BY m.id
+                ) AS roster
+                FROM funds f WHERE f.id = :fund AND f.status = 'LIVE' AND first_financial_date <= :day
+                """).param("fund", fundId).param("day", on)
+                .query((rs, n) -> new DailyRoster("LIVE", rs.getObject(1, LocalDate.class), on,
+                        rs.getLong(2), List.of((UUID[]) rs.getArray(3).getArray())))
+                .optional().orElseThrow(Missing::new);
+        return org.springframework.http.ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(snapshot);
+    }
+
     record WaiverMember(UUID fundId, UUID membershipId, LocalDate on, String role, String status,
                         String fundStatus, long rosterVersion) {}
 

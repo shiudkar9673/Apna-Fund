@@ -1,0 +1,25 @@
+meta {
+  name: Financial reads the December opening roster
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/internal/v1/funds/00000000-0000-0000-0000-000000000001/daily-roster?on=2026-12-01
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{serviceToken}}
+}
+
+tests {
+  test("Effective membership IDs only", () => {
+    expect(res.getStatus()).to.equal(200);
+    expect(res.getBody().firstFinancialDate).to.equal("2026-12-01");
+    expect(res.getBody().effectiveRoster).to.deep.equal([
+      "00000000-0000-0000-0000-000000000012",
+      "00000000-0000-0000-0000-000000000013"
+    ]);
+  });
+}

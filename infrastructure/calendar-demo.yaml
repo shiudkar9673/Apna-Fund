@@ -1,0 +1,9 @@
+# Opt in only on an isolated local project with the Financial and cash-demo overlays.
+services:
+  fund-service:
+    environment:
+      FUND_CALENDAR_ENABLED: "true"
+      FINANCIAL_JOBS_TOKEN: ${FINANCIAL_JOBS_TOKEN:?Use a dedicated scheduler credential}
+  financial-service:
+    environment:
+      FINANCIAL_JOBS_TOKEN: ${FINANCIAL_JOBS_TOKEN:?Use a dedicated scheduler credential}

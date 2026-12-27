@@ -111,3 +111,19 @@ ALTER TABLE funds
     );
 GRANT UPDATE (status, activation_key, opening_seal, opening_batch, opening_version, opening_roster)
     ON funds TO fund_runtime;
+
+--changeset shiudkar9673:fund-008
+ALTER TABLE funds
+    ADD COLUMN first_financial_date date,
+    ADD COLUMN next_financial_date date,
+    ADD COLUMN dispatch_version bigint CHECK (dispatch_version > 0),
+    ADD CONSTRAINT valid_calendar CHECK (
+        (first_financial_date IS NULL AND next_financial_date IS NULL AND dispatch_version IS NULL)
+        OR (first_financial_date IS NOT NULL AND next_financial_date IS NOT NULL
+            AND next_financial_date >= first_financial_date)
+    );
+GRANT UPDATE (first_financial_date, next_financial_date, dispatch_version) ON funds TO fund_runtime;
+
+--changeset shiudkar9673:fund-009 context:@local
+UPDATE funds SET first_financial_date = DATE '2026-12-01', next_financial_date = DATE '2026-12-01'
+WHERE id = '00000000-0000-0000-0000-000000000001' AND status = 'LIVE' AND first_financial_date IS NULL;
