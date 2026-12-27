@@ -97,6 +97,21 @@ class GatewayTest {
     }
 
     @Test
+    void reversalActionsOnlyAcceptPost() {
+        String id = "00000000-0000-0000-0000-000000000001";
+        String reverse = "/api/v1/funds/" + id + "/ledger/" + id + "/reverse";
+        for (String path : java.util.List.of(reverse, reverse + "/confirm", reverse + "/other")) {
+            for (HttpMethod method : java.util.List.of(HttpMethod.GET, HttpMethod.POST, HttpMethod.DELETE)) {
+                var exchange = MockServerWebExchange.from(MockServerHttpRequest.method(method, path));
+                var matched = routes.getRoutes().filterWhen(route -> route.getPredicate().apply(exchange))
+                        .map(route -> route.getId()).collectList().block(Duration.ofSeconds(5));
+                if (method == HttpMethod.POST && !path.endsWith("/other")) assertThat(matched).containsExactly("financial-write");
+                else assertThat(matched).isEmpty();
+            }
+        }
+    }
+
+    @Test
     void profileRequiresAuthenticationEvenWithSpoofedActor() {
         client.get().uri("/api/v1/me").header("X-Actor-Id", "00000000-0000-0000-0000-000000000003")
                 .exchange().expectStatus().isUnauthorized();

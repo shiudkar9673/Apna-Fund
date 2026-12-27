@@ -5,13 +5,15 @@ import { useNetworkState } from "expo-network";
 import { canOpenReview, reviewQueue, type FundScreenProps } from "../funds/client";
 import { en } from "../../en";
 import { LedgerScreen } from "../ledger/LedgerScreen";
+import { Corrections } from "../funds/Corrections";
+import { correction as t } from "../funds/correctionText";
 import { Charges } from "../funds/Charges";
 import { CashPayments } from "../funds/CashPayments";
 import { HomeScreen } from "./HomeScreen";
 import { PayScreen } from "../payments/PayScreen";
 import { ReviewScreen } from "../payments/ReviewScreen";
 import { createSession } from "../payments/session";
-import { s } from "../payments/ui";
+import { Button, s } from "../payments/ui";
 
 // Keep the intent on the selected client while Pay and Review mount and unmount.
 export function FundHome({ fundId, client, role }: FundScreenProps) {
@@ -22,7 +24,7 @@ export function FundHome({ fundId, client, role }: FundScreenProps) {
     () => (reviewer ? () => reviewQueue({ role, client }) : session.myPending),
     [client, role, session, reviewer],
   );
-  const [page, setPage] = useState<"home" | "pay" | "review" | "ledger">("home");
+  const [page, setPage] = useState<"home" | "pay" | "review" | "ledger" | "corrections">("home");
   const network = useNetworkState();
   const online = network.isConnected === true && network.isInternetReachable !== false;
   const today = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
@@ -44,11 +46,14 @@ export function FundHome({ fundId, client, role }: FundScreenProps) {
           <HomeScreen key={revision} {...props} reviewer={reviewer} onPay={() => setPage("pay")} />
           <CashPayments key={fundId} client={client} online={online} refreshHome={() => reload(v => v + 1)} />
         </>
-      ) : (
+      ) : page === "corrections" ? null : (
         <Modal visible animationType="slide" onRequestClose={props.onBack}>
           <View style={s.page}>
             {page === "ledger" ? (
-              <LedgerScreen {...props} />
+              <>
+                <LedgerScreen {...props} />
+                <Button secondary title={t.title} onPress={() => setPage("corrections")} />
+              </>
             ) : page === "pay" ? (
               <PayScreen {...props} />
             ) : (
@@ -57,6 +62,8 @@ export function FundHome({ fundId, client, role }: FundScreenProps) {
           </View>
         </Modal>
       )}
+      <Corrections key={session.instance} visible={page === "corrections"} session={session} client={client}
+        online={online} role={role} close={() => setPage("ledger")} />
       <Charges key={fundId} client={client} online={online} refreshHome={() => reload(v => v + 1)} />
     </>
   );

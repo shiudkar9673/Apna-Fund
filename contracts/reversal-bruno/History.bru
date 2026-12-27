@@ -1,0 +1,27 @@
+meta {
+  name: Member sees original receipts and linked corrections
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/funds/{{fundId}}/ledger
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+tests {
+  test("Three linked corrections", () => {
+    expect(res.getStatus()).to.equal(200);
+    const rows = res.getBody().items;
+    const links = rows.filter(e => e.reversesId);
+    expect(links.length).to.equal(3);
+    links.forEach(link => {
+      expect(link.reason).to.equal("Duplicate receipt");
+      expect(rows.find(e => e.id === link.reversesId).amountPaise).to.equal(link.amountPaise);
+    });
+  });
+}
