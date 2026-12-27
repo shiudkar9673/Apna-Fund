@@ -51,7 +51,8 @@ class OpeningBootstrap {
 
     record Member(UUID membershipId, long rosterVersion) {}
     record Target(UUID sealId, UUID openingBatchId, long batchVersion, long rosterVersion) {}
-    record Verified(UUID fundId, UUID sealId, UUID openingBatchId, long batchVersion, long rosterVersion) {}
+    record Verified(UUID fundId, UUID sealId, UUID openingBatchId, long batchVersion, long rosterVersion,
+                    LocalDate cutoff) {}
     record Live(UUID fundId, String status) {}
 
     private static final String AUTHORIZED = """
@@ -78,13 +79,16 @@ class OpeningBootstrap {
             throw new Failure(422);
         if ("SETUP".equals(before.status)) {
             if (target.rosterVersion != before.roster) throw new Failure(409);
-            verify(fund, target);
+            var cutoff = verify(fund, target);
+            var today = LocalDate.now(clock);
             // Recheck authorization and roster in the same write. No locks held during REST.
             db.sql("""
                     UPDATE funds f SET status = 'LIVE', activation_key = :key, opening_seal = :seal,
+                        first_financial_date = :first, next_financial_date = :first,
                         opening_batch = :batch, opening_version = :version, opening_roster = :roster
                     WHERE id = :fund AND status = 'SETUP' AND roster_version = :roster AND EXISTS (SELECT 1
-                    """ + AUTHORIZED + ")").param("actor", actor).param("today", LocalDate.now(clock))
+                    """ + AUTHORIZED + ")").param("actor", actor).param("today", today)
+                    .param("first", DailyCalendar.first(today, cutoff))
                     .param("fund", fund).param("key", key).param("seal", target.sealId)
                     .param("batch", target.openingBatchId).param("version", target.batchVersion)
                     .param("roster", target.rosterVersion).update();
@@ -95,15 +99,18 @@ class OpeningBootstrap {
         return new Live(fund, "LIVE");
     }
 
-    private void verify(UUID fund, Target target) {
+    private LocalDate verify(UUID fund, Target target) {
         if (client == null) throw new Failure(503);
         try {
             var receipt = client.get().uri("/internal/v1/funds/{fund}/opening-seals/{seal}"
                     + "?openingBatchId={batch}&batchVersion={version}&rosterVersion={roster}",
                     fund, target.sealId, target.openingBatchId, target.batchVersion, target.rosterVersion)
                     .retrieve().toEntity(Verified.class);
-            var expected = new Verified(fund, target.sealId, target.openingBatchId, target.batchVersion, target.rosterVersion);
-            if (receipt.getStatusCode().value() != 200 || !expected.equals(receipt.getBody())) throw new Failure(503);
+            var verified = receipt.getBody();
+            if (receipt.getStatusCode().value() != 200 || verified == null || verified.cutoff == null
+                    || !fund.equals(verified.fundId) || !target.equals(new Target(verified.sealId,
+                    verified.openingBatchId, verified.batchVersion, verified.rosterVersion))) throw new Failure(503);
+            return verified.cutoff;
         } catch (RestClientResponseException ex) {
             throw new Failure(switch (ex.getStatusCode().value()) {
                 case 404, 409, 422 -> 409;
