@@ -97,3 +97,12 @@ Use two independent Android emulator sessions, each with the current debug build
 4. Review and confirm the creator's figures. Seal and go live separately. Expect ₹10,000 total, ₹4,000 cash and ₹6,000 on loan. Sign out on A, relaunch both apps and verify only B restores a session. B must still have no access to the new dashboard. Sign out on B.
 
 For negative API and replay cases use [the go-live checks](../../contracts/go-live-v1.md) with --live --bru. No UPI app or actual transfer is needed.
+
+### B3-M1 · UPI handoff
+
+Rebuild the Android development client with the prebuild and run commands above for Expo Clipboard. Use only the synthetic local Demo Fund. The address ends in @invalid. No real bank details are required.
+
+1. Open Pay and enter 700.25. Verify Demo Admin and the test warning. Show the QR, then change the amount and reopen it. Check the new amount and compare the decoded link with contracts/B3-M1.md.
+2. Check Copy UPI ID and the selectable address. Disconnect the network and verify the address, QR and launch controls disappear. Reconnect and refresh.
+3. On a device without a UPI handler, expect the QR and copy option. With Google Pay, PhonePe and Paytm, record whether each app opens or rejects the synthetic address. Stop before any transfer. Cancel, return and verify the reference field is empty and there is no new payment.
+4. Only explicitly submitting a synthetic reference and date should create a pending record. Independent confirmation remains required.

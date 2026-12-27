@@ -98,3 +98,12 @@ test("P06 reversal retries preserve reason, confirmation is bodyless and scoped"
   client.close();
   await assert.rejects(client.reverse("a", "Duplicate", "request"), /inactive/);
 });
+
+test("P05 reads only the current fund's UPI destination", async () => {
+  const paths = [];
+  const client = createFundClient("one", async path => paths.push(path));
+  await client.upiRecipient();
+  client.close();
+  await assert.rejects(client.upiRecipient(), /inactive/);
+  assert.deepEqual(paths, ["/funds/one/upi-recipient"]);
+});

@@ -1112,3 +1112,14 @@ Verification
 - Synthetic rules supplied only in the isolated test database. Production scheduling is off by default. Older undated Live funds need verified dates before scheduling. See contracts/B2-M6.md for credentials, limits and reproduction.
 
 Standalone Financial tests, physical Android sessions and concurrent roster changes were not exercised. Fund operation permits remain separate work.
+
+## B3-M1: Open Android UPI apps with QR and copy fallback
+
+P05 UPI (frame 3, 3:130), T19 and Android device matrix. Fund Home supplies the UPI options on Pay. Use the same amount and recipient for the Android link and local QR. Offer a copyable ID and show QR if no handler opens. No callback submits or confirms a payment.
+
+GET /api/v1/funds/{fundId}/upi-recipient is a read-only, no-store Fund lookup for Active members of Live funds. Require the configured Admin membership to remain effective. Unavailable, unconfigured and stale recipients cannot launch. Only the local Demo Fund has a synthetic recipient. Verified real recipient provisioning and Admin handover remain separate work. No changes to Financial.
+
+- Root Maven verify, PostgreSQL clean migration, prior schema upgrade and read-only privilege checks passed.
+- Four local services and Bruno verified member and Admin reads, unauthenticated, outsider and foreign fund denial, ended Admin suppression, no new payments and unchanged balances.
+- TypeScript, 16 Node tests, 49 Jest tests and Android export passed. Simulated intent and clipboard, rendered QR and checked identical URI. Two opt-in demo tests skipped. Android app compileDebugKotlin passed with Clipboard linked.
+- Rebuild the Android development client for Expo Clipboard. No Android device was attached. Physical QR scanning, provider acceptance and cancel/return remain unverified. No money transferred. See apps/mobile/README.md and contracts/B3-M1.md.

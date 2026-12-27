@@ -1,0 +1,22 @@
+meta {
+  name: Active member reads synthetic recipient
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/funds/{{fundId}}/upi-recipient
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+tests {
+  test("Only the local demo recipient", () => {
+    expect(res.getStatus()).to.equal(200);
+    expect(res.getBody().upiId).to.equal("apna.demo@invalid");
+    expect(res.getBody().demo).to.equal(true);
+  });
+}

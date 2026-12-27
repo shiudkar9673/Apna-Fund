@@ -180,6 +180,29 @@ class FundController {
                 .body(new ErrorBody("OPENING_UNAVAILABLE", "Check opening progress.", UUID.randomUUID()));
     }
 
+    record UpiRecipient(UUID fundId, String upiId, String payeeName, boolean demo) {}
+
+    @GetMapping("/api/v1/funds/{fundId}/upi-recipient")
+    org.springframework.http.ResponseEntity<UpiRecipient> upiRecipient(@PathVariable UUID fundId,
+            @RequestHeader(value = "Authorization", defaultValue = "") String auth) {
+        if (!auth.startsWith("Bearer ")) throw new Denied();
+        UUID user = actor(auth.substring(7));
+        var destination = db.sql("""
+                SELECT d.upi_id, d.payee_name, d.demo
+                FROM funds f JOIN memberships m ON m.fund_id = f.id
+                LEFT JOIN upi_recipients d ON d.fund_id = f.id AND EXISTS (
+                    SELECT 1 FROM memberships a WHERE a.id = d.admin_membership AND a.fund_id = f.id
+                    AND a.role = 'ADMIN' AND a.status = 'ACTIVE' AND a.active_from <= :today
+                    AND (a.ended_on IS NULL OR a.ended_on > :today))
+                WHERE f.id = :fund AND f.status = 'LIVE' AND m.user_id = :user AND m.status = 'ACTIVE'
+                  AND m.active_from <= :today AND (m.ended_on IS NULL OR m.ended_on > :today)
+                """).param("fund", fundId).param("user", user).param("today", LocalDate.now(clock))
+                .query((rs, n) -> new UpiRecipient(fundId, rs.getString(1), rs.getString(2), rs.getBoolean(3)))
+                .optional().orElseThrow(Missing::new);
+        return org.springframework.http.ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(destination);
+    }
+
     record DailyRoster(String fundStatus, LocalDate firstFinancialDate, LocalDate on,
                        long rosterVersion, List<UUID> effectiveRoster) {}
 

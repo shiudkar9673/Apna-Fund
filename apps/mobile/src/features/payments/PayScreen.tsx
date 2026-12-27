@@ -6,14 +6,14 @@ import { decimal, paise, statusOf, validDay, type Payment, type ScreenProps } fr
 import { Button, Page, Row, s, useRead } from "./ui";
 import { Details } from "./ReviewScreen";
 
-type Props = ScreenProps & { onBack: () => void; onReview: () => void };
+type Props = ScreenProps & { onBack: () => void; onReview: () => void; upi?: (paise: string | undefined, ready: boolean) => React.ReactNode };
 
 export function PayScreen(props: Props) {
   if (props.session.fundId !== props.fundId) return <Page title={en.denied}>{null}</Page>;
   return <Pay key={props.session.instance} {...props} />;
 }
 
-function Pay({ session, online, today, onBack, onReview }: Props) {
+function Pay({ session, online, today, onBack, onReview, upi }: Props) {
   const { data, ready, indicator, refresh } = useRead(session.dashboard, online);
   const pending = session.pending();
   const [details, showDetails] = useState(!!pending);
@@ -98,10 +98,10 @@ function Pay({ session, online, today, onBack, onReview }: Props) {
             <Text style={s.body}>{en.partial}</Text>
             <Row label={en.contribution} value={money(data.duesPaise)} />
             <Text style={[s.heading, { marginTop: 24 }]}>{en.upi}</Text>
-            <View style={s.note}>
+            {upi ? upi(amountPaise, ready) : <View style={s.note}>
               <Text style={s.link}>{en.demo}</Text>
               <Text style={s.body}>{en.simulated}</Text>
-            </View>
+            </View>}
             {!!error && (
               <Text accessibilityRole="alert" style={s.warning}>
                 {error}

@@ -31,7 +31,7 @@ export const en = {
   ref: "UPI reference number",
   date: "Payment date",
   example: "YYYY-MM-DD",
-  hint: "Enter a 12-digit test reference and the date of payment.",
+  hint: "Enter the 12-digit reference and the date of payment.",
   invalid: "Enter a positive amount with up to two decimal places.",
   invalidDetails: "Check the 12 digits and enter a valid payment date no later than today.",
   submit: "Submit for review",
