@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyStore;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.util.UUID;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManagerFactory;
@@ -88,6 +89,16 @@ final class LiveFundService implements AutoCloseable {
             INSERT INTO memberships(id,fund_id,user_id,role,active_from) VALUES
               ('%s','%s','%s','MEMBER','%s'), ('%s','%s','%s','ADMIN','%s');
             """.formatted(id, roster, member, id, memberActor, start, admin, id, adminActor, start));
+        if (result.getExitCode() != 0) throw new IOException(result.getStderr());
+    }
+
+    void seedPendingMembership(UUID fund, UUID member, UUID actor, LocalDate joinedOn) throws Exception {
+        var result = SubmissionTest.PG.execInContainer("psql", "-U", "fund_migration", "-d", "fund_db",
+            "-v", "ON_ERROR_STOP=1", "-c", """
+            INSERT INTO funds(id,name,status,roster_version) VALUES ('%s','Synthetic catch-up','LIVE',7);
+            INSERT INTO memberships(id,fund_id,user_id,role,status,joined_on)
+            VALUES ('%s','%s','%s','MEMBER','CATCH_UP_DUE','%s');
+            """.formatted(fund, member, fund, actor, joinedOn));
         if (result.getExitCode() != 0) throw new IOException(result.getStderr());
     }
 

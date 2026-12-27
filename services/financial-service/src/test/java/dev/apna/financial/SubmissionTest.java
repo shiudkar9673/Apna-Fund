@@ -312,9 +312,13 @@ class SubmissionTest {
     }
 
     JsonNode read(String token, String path) {
+        return read(value("fundId"), token, path);
+    }
+
+    private JsonNode read(String fundId, String token, String path) {
         var headers = new HttpHeaders();
         headers.setBearerAuth(token);
-        var result = http.exchange("/api/v1/funds/" + value("fundId") + "/" + path,
+        var result = http.exchange("/api/v1/funds/" + fundId + "/" + path,
                 HttpMethod.GET, new HttpEntity<>(headers), JsonNode.class);
         assertThat(result.getStatusCode().value()).isEqualTo(200);
         return result.getBody();
@@ -1372,8 +1376,18 @@ class SubmissionTest {
         volatile boolean wrongSubject;
         volatile int calls;
 
-        PendingAccess(UUID id, String joinedOn) {
-            context = fund.createContext("/internal/v1/funds/" + id + "/catch-up-access", exchange -> {
+        PendingAccess(UUID id, String joinedOn) throws Exception {
+            this(id, joinedOn, null);
+        }
+
+        PendingAccess(UUID id, String joinedOn, LiveFundService provider) throws Exception {
+            String path = "/internal/v1/funds/" + id + "/catch-up-access";
+            if (provider != null) {
+                provider.seedPendingMembership(id, memberId, UUID.fromString(value("memberId")), LocalDate.parse(joinedOn));
+                context = fund.createContext(path, provider::forward);
+                return;
+            }
+            context = fund.createContext(path, exchange -> {
                 calls++;
                 var headers = exchange.getRequestHeaders();
                 var request = exchange.getRequestURI();
@@ -1400,7 +1414,8 @@ class SubmissionTest {
     @Test
     void catchUpQuotesHistoryAndExtendsAcrossMonthBoundaryWithoutWriting() throws Exception {
         UUID id = dailyFund(false);
-        try (var pending = new PendingAccess(id, "2026-03-15")) {
+        try (var pending = new PendingAccess(id, "2026-03-15", liveFund)) {
+            assertHidden(catchUp(id, "?asOf=2026-03-15", OUTSIDER));
             var march = ok(catchUp(id, "?asOf=2026-03-15", MEMBER));
             assertThat(march.path("totalPaise").asText()).isEqualTo("150000");
             assertThat(march.path("periods").size()).isOne();
@@ -1667,12 +1682,18 @@ class SubmissionTest {
         static final String OFFLINE = "00000000-0000-0000-0000-000000000014";
         private final HttpServer server;
         private final com.sun.net.httpserver.HttpContext context;
+        private final boolean demo;
         boolean unavailable;
 
         CashAccessFixture(HttpServer server) {
+            this(server, value("fundId"), List.of(MEMBER_ID, ADMIN_ID, VICE, OFFLINE));
+        }
+
+        CashAccessFixture(HttpServer server, String fundId, List<String> roster) {
             this.server = server;
-            cashFixtureActive = true;
-            context = server.createContext("/internal/v1/funds/" + value("fundId") + "/cash-payer", exchange -> {
+            demo = value("fundId").equals(fundId);
+            if (demo) cashFixtureActive = true;
+            context = server.createContext("/internal/v1/funds/" + fundId + "/cash-payer", exchange -> {
                 var parts = exchange.getRequestURI().getQuery().split("&");
                 String actor = parts[0].substring("actorId=".length());
                 String membership = parts[1].substring("membershipId=".length());
@@ -1681,13 +1702,13 @@ class SubmissionTest {
                 String token = Map.of(value("adminId"), ADMIN, value("memberId"), MEMBER,
                     value("outsiderId"), OUTSIDER).getOrDefault(actor, "");
                 int status = 404;
-                if (List.of(MEMBER_ID, ADMIN_ID, OFFLINE, VICE).contains(membership)
+                if (roster.contains(membership)
                         && ("Bearer " + SERVICE).equals(headers.getFirst("Authorization"))
                         && token.equals(headers.getFirst("X-Actor-Token"))) status = unavailable ? 503 : 200;
                 byte[] body = JSON.writeValueAsBytes(status == 200 ? Map.of(
-                    "fundId", value("fundId"), "membershipId", membership, "on", on, "offline", OFFLINE.equals(membership),
+                    "fundId", fundId, "membershipId", membership, "on", on, "offline", OFFLINE.equals(membership),
                     "status", "ACTIVE", "fundStatus", "LIVE",
-                    "effectiveRoster", List.of(MEMBER_ID, ADMIN_ID, VICE, OFFLINE)) : Map.of());
+                    "effectiveRoster", roster) : Map.of());
                 exchange.getResponseHeaders().set("Content-Type", "application/json");
                 exchange.sendResponseHeaders(status, body.length);
                 exchange.getResponseBody().write(body);
@@ -1697,15 +1718,20 @@ class SubmissionTest {
 
         @Override public void close() {
             server.removeContext(context);
-            cashFixtureActive = false;
+            if (demo) cashFixtureActive = false;
         }
     }
 
     private ResponseEntity<JsonNode> recordCash(String token, String member, String key, String amount, String date) {
+        return recordCash(value("fundId"), token, member, key, amount, date);
+    }
+
+    private ResponseEntity<JsonNode> recordCash(String fundId, String token, String member, String key,
+                                               String amount, String date) {
         var headers = new HttpHeaders();
         headers.setBearerAuth(token);
         headers.set("Idempotency-Key", key);
-        return http.postForEntity("/api/v1/funds/" + value("fundId") + "/payments",
+        return http.postForEntity("/api/v1/funds/" + fundId + "/payments",
             new HttpEntity<>(Map.of("method", "CASH", "purpose", "DUES", "amountPaise", amount,
                 "paidOn", date, "payerMembershipId", member), headers), JsonNode.class);
     }
@@ -2132,5 +2158,101 @@ class SubmissionTest {
             setupIsLive = false;
             fund.removeContext(roster);
         }
+    }
+
+    @Test
+    void financialLifecycleReconcilesDailyDuesWaiverCashAndReversal() throws Exception {
+        UUID id = dailyFund(false, "10000");
+        String fundId = id.toString();
+        String member = CashAccessFixture.MEMBER_ID;
+        String date = "2026-12-11";
+        var roster = dailyRoster(id);
+        setupIsLive = true;
+        try (var cash = new CashAccessFixture(fund, fundId, List.of(member, CashAccessFixture.ADMIN_ID))) {
+            var otherDashboard = read(MEMBER, "dashboard");
+            var otherLedger = read(MEMBER, "ledger");
+            var monthly = ok(financialDay(id, "2026-12-01", 7, JOBS));
+            assertThat(monthly.path("contributionsCreated").asInt()).isEqualTo(2);
+            assertThat(ok(financialDay(id, "2026-12-01", 7, JOBS))).isEqualTo(monthly);
+            for (String day : List.of("2026-12-02", "2026-12-03")) {
+                var daily = ok(financialDay(id, day, 7, JOBS));
+                assertThat(daily.path("penaltiesCreated").asInt()).isEqualTo(2);
+                assertThat(ok(financialDay(id, day, 7, JOBS))).isEqualTo(daily);
+            }
+            assertDashboard(fundId, "1000000", "80000");
+            UUID charge = db.queryForObject("""
+                SELECT id FROM charges WHERE fund_id=? AND membership_id=?::uuid
+                AND type='PENALTY' AND charge_date='2026-12-02'
+                """, UUID.class, id, member);
+
+            String waiverKey = UUID.randomUUID().toString();
+            var waiver = Map.of("reason", "Verified hardship", "amountPaise", "2000");
+            assertHidden(waive(value("fundId"), charge, ADMIN, waiverKey, waiver));
+            var waived = ok(waive(fundId, charge, ADMIN, waiverKey, waiver));
+            assertThat(waived.path("remainingPaise").asText()).isEqualTo("3000");
+            assertThat(ok(waive(fundId, charge, ADMIN, waiverKey, waiver))).isEqualTo(waived);
+            assertDashboard(fundId, "1000000", "78000");
+            var ledgerBeforeCash = read(fundId, MEMBER, "ledger").path("items");
+
+            String cashKey = UUID.randomUUID().toString();
+            var pending = ok(recordCash(fundId, ADMIN, member, cashKey, "83000", date));
+            String payment = pending.path("id").asText();
+            assertThat(pending.path("status").asText()).isEqualTo("SUBMITTED");
+            assertThat(ok(recordCash(fundId, ADMIN, member, cashKey, "83000", date))).isEqualTo(pending);
+            assertDashboard(fundId, "1000000", "78000");
+            assertThat(read(fundId, MEMBER, "ledger").path("items")).isEqualTo(ledgerBeforeCash);
+
+            String confirmKey = UUID.randomUUID().toString();
+            assertHidden(confirm(MEMBER, value("fundId"), payment, confirmKey));
+            assertThat(confirm(ADMIN, fundId, payment, confirmKey).getStatusCode().value()).isEqualTo(403);
+            var confirmed = ok(confirm(MEMBER, fundId, payment, confirmKey));
+            assertThat(confirmed.path("id").asText()).isEqualTo(payment);
+            assertThat(confirmed.path("status").asText()).isEqualTo("CONFIRMED");
+            assertThat(ok(confirm(MEMBER, fundId, payment, confirmKey))).isEqualTo(confirmed);
+            assertDashboard(fundId, "1083000", "0");
+            var ledgerAfterCash = read(fundId, MEMBER, "ledger").path("items");
+            assertThat(ledgerAfterCash.size()).isEqualTo(ledgerBeforeCash.size() + 3);
+            assertThat(db.queryForList("SELECT amount FROM income_shares WHERE fund_id=? ORDER BY amount",
+                Long.class, id)).containsExactly(4000L, 4000L);
+
+            UUID contribution = paymentEntry(payment, "CONTRIBUTION");
+            UUID penalty = paymentEntry(payment, "PENALTY");
+            UUID advance = paymentEntry(payment, "ADVANCE_IN");
+            String reversalKey = UUID.randomUUID().toString();
+            String reason = "Duplicate cash receipt";
+            assertHidden(reverse(value("fundId"), contribution, ADMIN, reversalKey, reason));
+            var reversed = ok(reverse(fundId, contribution, ADMIN, reversalKey, reason));
+            assertThat(reversed.path("paymentId").asText()).isEqualTo(payment);
+            assertThat(reversed.path("status").asText()).isEqualTo("POSTED");
+            assertThat(reversed.path("amountPaise").asText()).isEqualTo("83000");
+            assertThat(ok(reverse(fundId, contribution, ADMIN, reversalKey, reason))).isEqualTo(reversed);
+            assertDashboard(fundId, "1000000", "78000");
+            var ledgerAfterReversal = read(fundId, MEMBER, "ledger").path("items");
+            assertThat(ledgerAfterReversal.size()).isEqualTo(ledgerAfterCash.size() + 3);
+            assertThat(ledgerAfterReversal.findValuesAsText("reversesId"))
+                .containsExactlyInAnyOrder(contribution.toString(), penalty.toString(), advance.toString());
+            assertThat(db.queryForList("""
+                SELECT r.amount FROM ledger_entries r JOIN ledger_entries l
+                    ON (r.fund_id,r.reverses_id)=(l.fund_id,l.id)
+                WHERE r.fund_id=? AND r.direction='OUT' AND l.direction='IN' AND r.amount=l.amount
+                ORDER BY r.amount
+                """, Long.class, id)).containsExactly(5000L, 8000L, 70000L);
+            assertThat(db.queryForList("SELECT amount FROM income_shares WHERE fund_id=? ORDER BY amount",
+                Long.class, id)).containsExactly(-4000L, -4000L, 4000L, 4000L);
+            assertThat(db.queryForObject("SELECT status FROM payments WHERE fund_id=? AND id=?::uuid",
+                String.class, id, payment)).isEqualTo("REVERSED");
+            assertThat(read(MEMBER, "dashboard")).isEqualTo(otherDashboard);
+            assertThat(read(MEMBER, "ledger")).isEqualTo(otherLedger);
+        } finally {
+            setupIsLive = false;
+            fund.removeContext(roster);
+        }
+    }
+
+    private void assertDashboard(String fundId, String cash, String due) {
+        var dashboard = read(fundId, MEMBER, "dashboard");
+        assertThat(dashboard.path("cashPaise").asText()).isEqualTo(cash);
+        assertThat(dashboard.path("totalPaise").asText()).isEqualTo(cash);
+        assertThat(dashboard.path("duesPaise").asText()).isEqualTo(due);
     }
 }

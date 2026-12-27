@@ -1012,3 +1012,74 @@ Verification (T4, T12, T19, T20, T23)
 - Default demo verified separately with one 70000-paise contribution and zero dues.
 
 Android export passed. The focused waiver suite passed after allowing 15 seconds for the render/reopen test. Two opt-in demo suites, physical-device checks and the standalone Financial test suite were not run. An uncertain approval keeps its original key in memory for this fund session. After leaving the fund or restarting, check history before submitting again.
+
+## B2-O8 · Financial end-to-end verification and handoff
+
+Omkar · Based on #38 and verified with the B2-M2 catch-up provider from #39. Covers P04 Home, Balances and
+Waiver (frames 1, 6, 53 and 81), P03 Catch-up (71), P06 cash and reversal
+(12, 39, 44, 48 and 77), P05 payment review and P14 effective rules.
+
+### Reproduce
+
+From the repository root with JDK 21, Docker and the Bruno prerequisites
+in [the local runbook](../docs/LOCAL_SETUP.md):
+
+```powershell
+./mvnw.cmd -o -pl services/fund-service package
+./mvnw.cmd -o -f services/financial-service/pom.xml verify
+./mvnw.cmd -o -f services/financial-service/pom.xml "-Db1.liveFund=true" verify
+python contracts/check.py --bru
+```
+
+Omit `-o` when the Maven cache needs dependencies. Financial runs over HTTP
+against disposable PostgreSQL 17 with the IST test clock. The packaged
+Fund profile runs the B1 Setup and Live access paths and the B2 catch-up
+lookup over HTTPS. The catch-up membership is seeded in the disposable
+Fund database. Daily jobs, cash payer lookup and waiver eligibility use
+Fund HTTP fixtures. Bruno validates fixed HTTP exchanges on loopback.
+
+### Financial evidence
+
+| Scenario | Result and evidence |
+| --- | --- |
+| T3 and T18 · Catch-up | Pass. The real and fixture Fund providers both authorize the pending member's March quote for 150000 paise. November is 650000 and December is 720000 across two effective rates. Quote replay leaves charges, payments and the opening journal unchanged. Gaps and foreign requests are covered separately. |
+| T4 and T17 · Paid date and deferred penalties | Pass at the Financial boundary. The tests keep the paid day's fee, defer a later date while covered, and fill that date once after a seeded rejection. Cash allocation excludes a charge after the actual paid date. The exact 81000 paise T4 example is verified by the Bruno fixture. |
+| T11 and T12 · Review, replay and fund scope | Pass. Pending leaves cash and journal unchanged. Confirmation preserves the payment ID and adds three receipts once. The officer who recorded cash cannot acknowledge it. Foreign confirmation, waiver and reversal return 404 and the other fund's dashboard and ledger stay unchanged. |
+| T22 · Jobs and advance allocation | Pass. Identical dated calls replay their original run IDs. Skipped dates, stale rosters and reconciliation failure cannot post. Advance conversion pays dues in priority order without new cash, carries unused amounts forward and rolls back on share failure. |
+| T25 · Cash fallback | Pass. Vice Admin is refused one second before seven elapsed days and can post an undisputed payment at seven days. A dispute blocks fallback and leaves cash unchanged. |
+| T20 · Waiver and reversal | Pass. Waiver, advance and reversal regressions verify rollback and safe retry. An Admin payment needs independent Vice Admin approval. A potentially spent advance stops for review. The new lifecycle checks one linked correction per receipt and equal negative income shares. |
+
+The integrated test `SubmissionTest#financialLifecycleReconcilesDailyDuesWaiverCashAndReversal`
+uses one sealed fund and a second readable fund for foreign-ID checks.
+All amounts below are paise. Journal counts are relative to the state
+after the waiver. The payer's 70000 contribution and 10000 in penalties
+come from actual daily-job calls.
+
+| Phase | Cash | Payer due | Receipt and correction rows added |
+| --- | ---: | ---: | ---: |
+| After daily assessments | 1000000 | 80000 | 0 |
+| After the 2000 waiver and replay | 1000000 | 78000 | 0 |
+| Cash submitted and replayed | 1000000 | 78000 | 0 |
+| Cash confirmed and replayed | 1083000 | 0 | 3 |
+| Reversed and replayed | 1000000 | 78000 | 6 |
+
+Confirmation applies 8000 to penalties and 70000 to contribution and
+holds 5000 as advance. The two roster members receive 4000 of income
+each. Reversal posts linked outflows for those three amounts, mirrors
+both income shares and leaves the 2000 waiver in effect.
+
+### Integration handoff
+
+| Gate | Status and next owner |
+| --- | --- |
+| Scheduled work with a live Fund provider | Blocked. Mangesh owns the dated `daily-roster` provider and calendar integration. Verify that the scheduler emits eligible IST dates in order, skips Setup funds and resumes missed dates with the correct roster. |
+| Cash and waiver eligibility with live memberships | The B2-M3 and B2-M4 handoffs record live Fund coverage for the dated cash-payer lookup and waiver-member eligibility. The Financial test suite exercises the same boundaries using fixtures. |
+| Gateway and two Android sessions | B2-M2 through B2-M4 record local gateway and simulated app checks for catch-up, cash and waivers. Reversal routing and the physical two-session checks for role changes, offline controls and refreshed balances remain open. |
+| Concurrent role changes and historical corrections | Open. Fund operation permits are needed to verify role changes during a posting. Omkar should repeat the Financial checks with permits and with the final rules for spent advances and already settled members. |
+
+### Run record
+
+On base 456c4ba, the default and packaged-Fund suites each passed 52 of
+52 tests on PostgreSQL 17. Contract validation passed four OpenAPI
+documents, 28 bootstrap fixture cases, 24 jobs and catch-up fixture cases
+and 28 Bruno requests.
