@@ -127,3 +127,19 @@ GRANT UPDATE (first_financial_date, next_financial_date, dispatch_version) ON fu
 --changeset shiudkar9673:fund-009 context:@local
 UPDATE funds SET first_financial_date = DATE '2026-12-01', next_financial_date = DATE '2026-12-01'
 WHERE id = '00000000-0000-0000-0000-000000000001' AND status = 'LIVE' AND first_financial_date IS NULL;
+
+--changeset shiudkar9673:fund-010
+CREATE TABLE upi_recipients (
+    fund_id uuid PRIMARY KEY REFERENCES funds(id),
+    admin_membership uuid NOT NULL REFERENCES memberships(id),
+    upi_id varchar(128) NOT NULL CHECK (upi_id ~ '^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+$'),
+    payee_name varchar(80) NOT NULL CHECK (btrim(payee_name) <> '' AND payee_name !~ '[[:cntrl:]]'),
+    demo boolean NOT NULL DEFAULT false
+);
+GRANT SELECT ON upi_recipients TO fund_runtime;
+
+--changeset shiudkar9673:fund-011 context:@local
+INSERT INTO upi_recipients (fund_id, admin_membership, upi_id, payee_name, demo)
+SELECT fund_id, id, 'apna.demo@invalid', 'Demo Admin', true FROM memberships
+WHERE id = '00000000-0000-0000-0000-000000000013'
+  AND fund_id = '00000000-0000-0000-0000-000000000001' AND role = 'ADMIN';

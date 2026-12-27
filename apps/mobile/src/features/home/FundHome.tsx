@@ -10,6 +10,7 @@ import { correction as t } from "../funds/correctionText";
 import { Charges } from "../funds/Charges";
 import { CashPayments } from "../funds/CashPayments";
 import { HomeScreen } from "./HomeScreen";
+import { UpiHandoff } from "../funds/UpiHandoff";
 import { PayScreen } from "../payments/PayScreen";
 import { ReviewScreen } from "../payments/ReviewScreen";
 import { createSession } from "../payments/session";
@@ -55,7 +56,8 @@ export function FundHome({ fundId, client, role }: FundScreenProps) {
                 <Button secondary title={t.title} onPress={() => setPage("corrections")} />
               </>
             ) : page === "pay" ? (
-              <PayScreen {...props} />
+              <PayScreen {...props} upi={(amountPaise, ready) =>
+                <UpiHandoff key={session.instance} {...{ fundId, client, amountPaise, ready }} />} />
             ) : (
               <ReviewScreen {...props} reviewer={reviewer} loadQueue={loadQueue} />
             )}

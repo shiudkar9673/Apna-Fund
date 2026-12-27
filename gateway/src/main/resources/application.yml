@@ -68,6 +68,11 @@ spring:
               predicates:
                 - Method=POST
                 - Path=/api/v1/funds/{fundId}/opening-balances,/api/v1/funds/{fundId}/opening-balances/{id}/confirm,/api/v1/funds/{fundId}/opening-balances/{id}/seal
+            - id: upi-recipient
+              uri: ${FUND_URL:https://localhost:8082}
+              predicates:
+                - Method=GET
+                - Path=/api/v1/funds/{fundId}/upi-recipient
             - id: cash-members
               uri: ${FUND_URL:https://localhost:8082}
               predicates:

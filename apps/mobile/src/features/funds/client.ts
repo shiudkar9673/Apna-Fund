@@ -2,6 +2,7 @@ import type { Charge, WaiverRequest, WaiverReceipt } from "./waiver";
 import type { RuleSnapshot, RuleChange, RuleVersion } from "./rules";
 import type { Fund } from "../../api";
 
+export type UpiRecipient = { fundId: string; upiId: string | null; payeeName: string | null; demo: boolean };
 export type Dashboard = { cashPaise: string; totalPaise: string; duesPaise: string };
 export type Submission = {
   purpose: "DUES"; method: "UPI"; amountPaise: string; upiRef: string; paidOn: string;
@@ -52,6 +53,7 @@ export function createFundClient(fundId: string, send: Transport) {
       headers: { "Content-Type": "application/json", "Idempotency-Key": key },
       body: JSON.stringify(body),
     }),
+    upiRecipient: () => call<UpiRecipient>("/upi-recipient"),
     dashboard: () => call<Dashboard>("/dashboard"),
     payments: () => call<{ items: Payment[] }>("/payments"),
     ledger: () => call<{ items: Entry[] }>("/ledger"),
